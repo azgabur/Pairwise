@@ -59,7 +59,7 @@ Configurations:
 ...
 ```
 To save the configurations, redirect stdout into a file, e.g. `pipenv run pairwise -o yaml parameters.yaml > configurations.yaml`.
-Warnings and the `--count` statistics are printed to stderr, so they never end up in the redirected output.
+Logs and the `--count` statistics are printed to stderr, so they never end up in the redirected output.
 
 You can also set weights for each parameter. e.g.
 ```json
@@ -83,6 +83,7 @@ Additionally, you can use some of the available options:
 * `-o, --output {csv,json,yaml}` format of the generated configurations printed to stdout (default: csv)
 * `-m, --margin {float}` margin of weights, some wiggle room for weight representation in generated configurations (default: 0.05)
 * `--count` prints to stderr how many times was each parameter used during configuration generation
+* `-v, --verbose` increases log verbosity, logs go to stderr (default level: warning, `-v`: info, `-vv`: debug)
 
 e.g. `pipenv run pairwise --output json --margin 0.04 --count parameters.yaml > configurations.json`
 

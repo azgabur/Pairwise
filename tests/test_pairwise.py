@@ -3,7 +3,6 @@
 import pytest
 
 from main.main import main
-from parameters_check import InsufficientKinds  # pylint: disable=wrong-import-order
 from tests.helpers import covered_pairs, expected_pairs, parse_configurations
 
 
@@ -54,5 +53,5 @@ def test_insufficient_kinds_rejected(runner, create_file, parameters):
     """Fewer than two parameter kinds form no pairs and must be rejected by input validation"""
     filename = create_file({"Parameters": parameters})
     result = runner.invoke(main, [filename])
-    assert isinstance(result.exception, InsufficientKinds)
-    assert "At least two parameter kinds are required" in str(result.exception)
+    assert result.exit_code == 1
+    assert "At least two parameter kinds are required" in result.stderr

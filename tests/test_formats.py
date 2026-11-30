@@ -8,8 +8,6 @@ import pytest
 import yaml
 
 from main.main import main
-from file_formats import InvalidInputFile  # pylint: disable=wrong-import-order
-from parameters_check import InvalidStructure, InvalidWeight  # pylint: disable=wrong-import-order
 
 PARAMETERS = {"P1": ["a", "b"], "P2": ["1", "2"], "P3": ["x", "y"]}
 EXPECTED = [
@@ -59,7 +57,8 @@ def test_explicit_input_format(runner, create_file):
     """--input-format overrides the format implied by the file extension"""
     filename = create_file(YAML_INPUT, "yaml", ".json")
     result = runner.invoke(main, [filename])
-    assert isinstance(result.exception, InvalidInputFile)
+    assert result.exit_code == 1
+    assert "not a valid JSON file" in result.stderr
 
     result = runner.invoke(main, ["--input-format", "yaml", "--output", "json", filename])
     assert result.exit_code == 0, result.exception
@@ -78,41 +77,41 @@ def test_invalid_input_file(runner, create_file, content, suffix, error):
     """Files that cannot be parsed are reported with the attempted formats"""
     filename = create_file(content, suffix=suffix)
     result = runner.invoke(main, [filename])
-    assert isinstance(result.exception, InvalidInputFile)
-    assert error in str(result.exception)
+    assert result.exit_code == 1
+    assert error in result.stderr
 
 
 @pytest.mark.parametrize(
-    ("content", "exception", "error"),
+    ("content", "error"),
     [
         # top level
-        ("- a\n- b\n", InvalidStructure, "must contain a mapping"),
-        ("Weights: {a: 1}\n", InvalidStructure, "missing the mandatory 'Parameters' key"),
-        ("Parameters: {P1: [a], P2: [b]}\nWeight: {a: 1}\n", InvalidStructure, "Unknown keys ['Weight']"),
+        ("- a\n- b\n", "must contain a mapping"),
+        ("Weights: {a: 1}\n", "missing the mandatory 'Parameters' key"),
+        ("Parameters: {P1: [a], P2: [b]}\nWeight: {a: 1}\n", "Unknown keys ['Weight']"),
         # parameters
-        ("Parameters: [a, b]\n", InvalidStructure, "'Parameters' must be a mapping"),
-        ("Parameters: {1: [a], P2: [b]}\n", InvalidStructure, "Parameter kind 1 must be a string"),
-        ("Parameters: {P1: a, P2: [b]}\n", InvalidStructure, "Parameters for P1 must be a list"),
+        ("Parameters: [a, b]\n", "'Parameters' must be a mapping"),
+        ("Parameters: {1: [a], P2: [b]}\n", "Parameter kind 1 must be a string"),
+        ("Parameters: {P1: a, P2: [b]}\n", "Parameters for P1 must be a list"),
         # parameter values must be strings, YAML resolves unquoted scalars to other types
-        ("Parameters: {P1: [a, 1], P2: [b]}\n", InvalidStructure, "Value 1 of P1 must be a string"),
-        ("Parameters: {P1: [a, 4.20], P2: [b]}\n", InvalidStructure, "Value 4.2 of P1 must be a string"),
-        ("Parameters: {P1: [a, true], P2: [b]}\n", InvalidStructure, "Value True of P1 must be a string"),
-        ("Parameters: {P1: [a, ~], P2: [b]}\n", InvalidStructure, "Value None of P1 must be a string"),
-        ("Parameters: {P1: [a, 2024-01-01], P2: [b]}\n", InvalidStructure, "Value datetime.date(2024, 1, 1) of P1"),
-        ("Parameters: {P1: [a, {b: c}], P2: [d]}\n", InvalidStructure, "Value {'b': 'c'} of P1 must be a string"),
+        ("Parameters: {P1: [a, 1], P2: [b]}\n", "Value 1 of P1 must be a string"),
+        ("Parameters: {P1: [a, 4.20], P2: [b]}\n", "Value 4.2 of P1 must be a string"),
+        ("Parameters: {P1: [a, true], P2: [b]}\n", "Value True of P1 must be a string"),
+        ("Parameters: {P1: [a, ~], P2: [b]}\n", "Value None of P1 must be a string"),
+        ("Parameters: {P1: [a, 2024-01-01], P2: [b]}\n", "Value datetime.date(2024, 1, 1) of P1"),
+        ("Parameters: {P1: [a, {b: c}], P2: [d]}\n", "Value {'b': 'c'} of P1 must be a string"),
         # weights
-        ("Parameters: {P1: [a, b], P2: [c]}\nWeights: [a]\n", InvalidStructure, "'Weights' must be a mapping"),
-        ("Parameters: {P1: [a, b], P2: [c]}\nWeights: {1: 2}\n", InvalidStructure, "Weight key 1 must be a string"),
-        ("Parameters: {P1: [a, b], P2: [c]}\nWeights: {a: high}\n", InvalidWeight, "is not a number"),
-        ("Parameters: {P1: [a, b], P2: [c]}\nWeights: {a: true}\n", InvalidWeight, "is not a number"),
+        ("Parameters: {P1: [a, b], P2: [c]}\nWeights: [a]\n", "'Weights' must be a mapping"),
+        ("Parameters: {P1: [a, b], P2: [c]}\nWeights: {1: 2}\n", "Weight key 1 must be a string"),
+        ("Parameters: {P1: [a, b], P2: [c]}\nWeights: {a: high}\n", "is not a number"),
+        ("Parameters: {P1: [a, b], P2: [c]}\nWeights: {a: true}\n", "is not a number"),
     ],
 )
-def test_invalid_structure(runner, create_file, content, exception, error):
+def test_invalid_structure(runner, create_file, content, error):
     """Structurally invalid input is rejected before generation"""
     filename = create_file(content, "yaml")
     result = runner.invoke(main, [filename])
-    assert isinstance(result.exception, exception)
-    assert error in str(result.exception)
+    assert result.exit_code == 1
+    assert error in result.stderr
 
 
 def test_empty_weights_allowed(runner, create_file):

@@ -13,8 +13,13 @@ def test_unfulfillable_weight(runner, create_file):
     """Test warn message when weights cannot be fulfilled"""
     data = {"Parameters": {"P1": ["a", "b"], "P2": ["1", "2"], "P3": ["x", "y"]}, "Weights": {"a": 2, "x": 3}}
     filename = create_file(data)
-    with pytest.warns(UserWarning, match="No more unique configuration meeting the requirements"):
-        runner.invoke(main, [filename], catch_exceptions=False)
+    result = runner.invoke(main, [filename], catch_exceptions=False)
+    assert "WARNING" in result.stderr
+    assert "No more unique configuration meeting the requirements" in result.stderr
+    assert "values outside the weight margin" not in result.stderr
+
+    result = runner.invoke(main, ["-vv", filename], catch_exceptions=False)
+    assert "values outside the weight margin 0.05: " in result.stderr
 
 
 def test_weight(runner, create_file):
@@ -104,8 +109,8 @@ def test_exhausted_weights_still_cover_all_pairs(runner, create_file):
     """When the weights can't be met, the tool warns but still covers every pair"""
     parameters = {"P1": ["a", "b"], "P2": ["1", "2"], "P3": ["x", "y"]}
     filename = create_file({"Parameters": parameters, "Weights": {"a": 0, "x": 3}})
-    with pytest.warns(UserWarning, match="No more unique configuration meeting the requirements"):
-        result = runner.invoke(main, ["--output", "json", filename], catch_exceptions=False)
+    result = runner.invoke(main, ["--output", "json", filename], catch_exceptions=False)
+    assert "No more unique configuration meeting the requirements" in result.stderr
     configurations = parse_configurations(result.stdout)
     missing = expected_pairs(parameters) - covered_pairs(configurations)
     assert not missing, f"uncovered pairs: {missing}"

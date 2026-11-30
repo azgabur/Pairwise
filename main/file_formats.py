@@ -5,6 +5,8 @@ import json
 import os
 
 import yaml
+from loguru import logger
+from main import PairwiseException
 
 INPUT_FORMATS = ("json", "yaml")
 OUTPUT_FORMATS = ("csv", "json", "yaml")
@@ -29,7 +31,12 @@ def load_input(file, file_format=None):
         is not possible, JSON parsing is tried first with YAML as a fallback
     :return: Deserialized content of the file
     """
-    file_format = file_format or detect_input_format(file)
+    if not file_format:
+        file_format = detect_input_format(file)
+        if file_format:
+            logger.debug("Input format {} detected from the file extension", file_format.upper())
+        else:
+            logger.debug("Input format not detected from the file extension, trying JSON and then YAML")
     content = file.read()
     candidates = [file_format] if file_format else list(INPUT_FORMATS)
 
@@ -37,14 +44,18 @@ def load_input(file, file_format=None):
     for candidate in candidates:
         try:
             if candidate == "json":
-                return json.loads(content)
-            return yaml.safe_load(content)
+                content_loaded = json.loads(content)
+            else:
+                content_loaded = yaml.safe_load(content)
         except (ValueError, yaml.YAMLError) as e:
+            logger.debug("Parameters file is not a valid {}: {}", candidate.upper(), e)
             errors.append(f"{candidate.upper()}: {e}")
+            continue
+        logger.debug("Parameters file loaded as {}", candidate.upper())
+        return content_loaded
 
     raise InvalidInputFile(
-        f"\nGiven parameters file is not a valid {' or '.join(c.upper() for c in candidates)} file.\n"
-        + "\n".join(errors)
+        f"Given parameters file is not a valid {' or '.join(c.upper() for c in candidates)} file.\n" + "\n".join(errors)
     )
 
 
@@ -69,5 +80,5 @@ def write_configurations(configurations, output, file_format):
         raise ValueError(f"Unsupported output format '{file_format}'")
 
 
-class InvalidInputFile(Exception):
+class InvalidInputFile(PairwiseException):
     """Exception class for a parameters file that cannot be parsed"""
