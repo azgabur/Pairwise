@@ -3,6 +3,7 @@
 from loguru import logger
 
 from file_formats import load_input
+from main import PairwiseException
 
 ALLOWED_KEYS = ("Parameters", "Weights")
 
@@ -140,7 +141,7 @@ class ParametersCheck:
                 logger.info("Weight 1 for parameter '{}' has no effect, it is the default weight", param)
 
 
-class InvalidParameters(Exception):
+class InvalidParameters(PairwiseException):
     """Base exception class for parameters file with invalid content"""
 
 

@@ -6,6 +6,7 @@ import os
 
 import yaml
 from loguru import logger
+from main import PairwiseException
 
 INPUT_FORMATS = ("json", "yaml")
 OUTPUT_FORMATS = ("csv", "json", "yaml")
@@ -79,5 +80,5 @@ def write_configurations(configurations, output, file_format):
         raise ValueError(f"Unsupported output format '{file_format}'")
 
 
-class InvalidInputFile(Exception):
+class InvalidInputFile(PairwiseException):
     """Exception class for a parameters file that cannot be parsed"""
