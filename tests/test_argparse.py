@@ -1,8 +1,9 @@
 """Test for argument parsing of pairwise tools"""
 
 import pytest
+from loguru import logger
 
-from main.main import main
+from main.main import ParametersCheck, main
 
 
 @pytest.fixture()
@@ -65,10 +66,8 @@ def test_invalid_parameters(request, runner, data, error):
     """Test error message for different invalid parameters"""
     filename = request.getfixturevalue(data)
     result = runner.invoke(main, [filename])
-    # Click prints usage errors (e.g. a bad file argument) to stderr, while the
-    # tool's own validation raises exceptions that invoke() captures instead.
-    reported = result.stderr + (str(result.exception) if result.exception else "")
-    assert error in reported
+    assert result.exit_code != 0
+    assert error in result.stderr
 
 
 @pytest.mark.parametrize(
@@ -82,3 +81,43 @@ def test_invalid_option(runner, valid_parameters, option, error):
     """Test error message for different invalid options"""
     result = runner.invoke(main, option + [valid_parameters])
     assert error in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("flags", "shown"),
+    [
+        ([], []),
+        (["-v"], ["info message"]),
+        (["--verbose"], ["info message"]),
+        (["-vv"], ["info message", "debug message"]),
+        (["-vvv"], ["info message", "debug message"]),
+    ],
+)
+def test_verbosity(runner, valid_parameters, monkeypatch, flags, shown):
+    """Test that -v lowers the log level to info and -vv to debug"""
+    check_parameters = ParametersCheck.check_parameters
+
+    def check_and_log(self):
+        logger.info("info message")
+        logger.debug("debug message")
+        check_parameters(self)
+
+    monkeypatch.setattr(ParametersCheck, "check_parameters", check_and_log)
+    result = runner.invoke(main, flags + [valid_parameters])
+    assert result.exit_code == 0
+    for message in ["info message", "debug message"]:
+        assert (message in result.stderr) == (message in shown)
+
+
+def test_suspicious_input_reported(runner, create_file):
+    """Valid but likely unintended input is reported on info level"""
+    data = {"Parameters": {"P1": ["a", "b"], "P2": ["1"], "P3": ["x", "y"]}, "Weights": {"a": 1}}
+    filename = create_file(data)
+    result = runner.invoke(main, [filename])
+    assert result.exit_code == 0
+    assert result.stderr == ""
+
+    result = runner.invoke(main, ["-v", filename])
+    assert "Parameter kind P2 has a single value" in result.stderr
+    assert "Weight 1 for parameter 'a' has no effect" in result.stderr
+    assert "Generating configurations for 3 parameter kinds with 5 values, 8 pairs to cover" in result.stderr

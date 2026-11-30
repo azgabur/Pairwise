@@ -1,5 +1,7 @@
 """Parameters check class for pairwise tool"""
 
+from loguru import logger
+
 from file_formats import load_input
 
 ALLOWED_KEYS = ("Parameters", "Weights")
@@ -24,6 +26,8 @@ class ParametersCheck:
         self._check_duplicate_parameter()
         self._check_nonexistent_weight()
         self._check_negative_weight()
+        self._check_single_value_kind()
+        self._check_default_weight()
 
     def try_load(self):
         """Try to load input file in JSON or YAML format"""
@@ -44,36 +48,36 @@ class ParametersCheck:
     def _check_top_level(self):
         """Checks that the file is a mapping with mandatory 'Parameters' and no unknown keys"""
         if not isinstance(self.file, dict):
-            raise InvalidStructure(f"\nParameters file must contain a mapping with keys {list(ALLOWED_KEYS)}.")
+            raise InvalidStructure(f"Parameters file must contain a mapping with keys {list(ALLOWED_KEYS)}.")
         if "Parameters" not in self.file:
-            raise InvalidStructure("\nParameters file is missing the mandatory 'Parameters' key.")
+            raise InvalidStructure("Parameters file is missing the mandatory 'Parameters' key.")
         unknown = [key for key in self.file if key not in ALLOWED_KEYS]
         if unknown:
-            raise InvalidStructure(f"\nUnknown keys {unknown} in parameters file, allowed are {list(ALLOWED_KEYS)}.")
+            raise InvalidStructure(f"Unknown keys {unknown} in parameters file, allowed are {list(ALLOWED_KEYS)}.")
 
     def _check_parameters_structure(self):
         """Checks that 'Parameters' maps kind names to lists of string values"""
         if not isinstance(self.parameters, dict):
-            raise InvalidStructure("\n'Parameters' must be a mapping of parameter kinds to lists of values.")
+            raise InvalidStructure("'Parameters' must be a mapping of parameter kinds to lists of values.")
         for kind, values in self.parameters.items():
             if not isinstance(kind, str):
-                raise InvalidStructure(f"\nParameter kind {kind!r} must be a string.")
+                raise InvalidStructure(f"Parameter kind {kind!r} must be a string.")
             if not isinstance(values, list):
-                raise InvalidStructure(f"\nParameters for {kind} must be a list.")
+                raise InvalidStructure(f"Parameters for {kind} must be a list.")
             for value in values:
                 if not isinstance(value, str):
                     raise InvalidStructure(
-                        f"\nValue {value!r} of {kind} must be a string."
+                        f"Value {value!r} of {kind} must be a string."
                         f'\nIn YAML, quote values that are not read as strings, e.g. "4.20" or "true".'
                     )
 
     def _check_weights_structure(self):
         """Checks that 'Weights' maps string values to numeric weights"""
         if not isinstance(self.weights, dict):
-            raise InvalidStructure("\n'Weights' must be a mapping of parameter values to numbers.")
+            raise InvalidStructure("'Weights' must be a mapping of parameter values to numbers.")
         for param, weight in self.weights.items():
             if not isinstance(param, str):
-                raise InvalidStructure(f"\nWeight key {param!r} must be a string.")
+                raise InvalidStructure(f"Weight key {param!r} must be a string.")
             if isinstance(weight, bool) or not isinstance(weight, (int, float)):
                 raise InvalidWeight(f"Weight for parameter '{param}' is not a number.")
 
@@ -81,14 +85,14 @@ class ParametersCheck:
         """Checks if there are at least two parameter kinds, otherwise no pairs can be formed"""
         if len(self.parameters) < 2:
             raise InsufficientKinds(
-                f"\nAt least two parameter kinds are required for pairwise testing, got {len(self.parameters)}."
+                f"At least two parameter kinds are required for pairwise testing, got {len(self.parameters)}."
             )
 
     def _check_empty_kind(self):
         """Checks if any parameters list is empty"""
         for kind, parameters in self.parameters.items():
             if not parameters:
-                raise EmptyList(f"\nList of parameters for {kind} is empty.")
+                raise EmptyList(f"List of parameters for {kind} is empty.")
 
     def _check_duplicate_parameter(self):
         """Checks if any parameter is present more tha once"""
@@ -104,7 +108,7 @@ class ParametersCheck:
 
         if len(duplicates) != 0:
             raise DuplicateParameter(
-                f"\nParameters {list(duplicates)} are present more than once."
+                f"Parameters {list(duplicates)} are present more than once."
                 f"\nPlease use unique name for each parameter."
             )
 
@@ -123,22 +127,38 @@ class ParametersCheck:
             if v < 0:
                 raise InvalidWeight(f"Weight for parameter '{k}' is negative.")
 
+    def _check_single_value_kind(self):
+        """Reports parameter kinds with a single value, such kind is constant across all configurations"""
+        for kind, parameters in self.parameters.items():
+            if len(parameters) == 1:
+                logger.info("Parameter kind {} has a single value, it will be the same in every configuration", kind)
 
-class InsufficientKinds(Exception):
+    def _check_default_weight(self):
+        """Reports weights equal to the default weight 1, they have no effect"""
+        for param, weight in self.weights.items():
+            if weight == 1:
+                logger.info("Weight 1 for parameter '{}' has no effect, it is the default weight", param)
+
+
+class InvalidParameters(Exception):
+    """Base exception class for parameters file with invalid content"""
+
+
+class InsufficientKinds(InvalidParameters):
     """Exception class for fewer than two parameter kinds"""
 
 
-class EmptyList(Exception):
+class EmptyList(InvalidParameters):
     """Exception class for empty parameters list"""
 
 
-class DuplicateParameter(Exception):
+class DuplicateParameter(InvalidParameters):
     """Exception class for duplicate parameter"""
 
 
-class InvalidStructure(Exception):
+class InvalidStructure(InvalidParameters):
     """Exception class for parameters file with unexpected structure"""
 
 
-class InvalidWeight(Exception):
+class InvalidWeight(InvalidParameters):
     """Exception class for invalid parameter weight"""

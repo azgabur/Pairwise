@@ -1,13 +1,16 @@
 """Pairwise tool for generating configurations"""
 
 import sys
-import warnings
+import time
 
 import click
+from loguru import logger
 
-from file_formats import INPUT_FORMATS, OUTPUT_FORMATS, write_configurations
+from file_formats import INPUT_FORMATS, OUTPUT_FORMATS, InvalidInputFile, write_configurations
 from pairwise import Pairwise
-from parameters_check import ParametersCheck
+from parameters_check import InvalidParameters, ParametersCheck
+
+LOG_LEVELS = ("WARNING", "INFO", "DEBUG")
 
 
 @click.command()
@@ -33,14 +36,33 @@ from parameters_check import ParametersCheck
     type=click.FLOAT,
 )
 @click.option("--count", help="Print to stderr how many times was each parameter used", is_flag=True)
-def main(parameters, input_format, output, count, margin):
+@click.option("-v", "--verbose", help="Increase log verbosity, -v for info, -vv for debug", count=True)
+# pylint: disable-next=too-many-arguments,too-many-positional-arguments
+def main(parameters, input_format, output, count, margin, verbose):
     """Main function for pairwise tool"""
+    logger.remove()
+    logger.add(sys.stderr, level=LOG_LEVELS[min(verbose, len(LOG_LEVELS) - 1)])
     check = ParametersCheck(parameters, input_format)
-    check.check_parameters()
+    try:
+        check.check_parameters()
+    except (InvalidInputFile, InvalidParameters) as error:
+        logger.error("{}", error)
+        sys.exit(1)
     pairwise = Pairwise({"Parameters": check.parameters, "Weights": check.weights}, margin)
+    logger.info(
+        "Generating configurations for {} parameter kinds with {} values, {} pairs to cover, weight margin {}",
+        len(check.parameters),
+        sum(len(values) for values in check.parameters.values()),
+        len(pairwise.pairs),
+        pairwise.margin,
+    )
+    start = time.perf_counter()
     generated_all = pairwise.generate_configurations()
+    logger.info("Generated {} configurations in {:.2f} s", len(pairwise.configurations), time.perf_counter() - start)
     if not generated_all:
-        warnings.warn("No more unique configuration meeting the requirements")
+        logger.warning(
+            "No more unique configuration meeting the requirements, run with -vv to see the values outside the margin"
+        )
     write_configurations(pairwise.configurations, sys.stdout, output)
     if count:
         pairwise.print_quantity(sys.stderr)

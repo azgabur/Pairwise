@@ -9,6 +9,7 @@ types-pyyaml = "*"
 click = "*"
 pytest = "*"
 pyyaml = "*"
+loguru = "*"
 
 [scripts]
 pairwise = "python main/main.py"

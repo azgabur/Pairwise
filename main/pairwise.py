@@ -4,6 +4,8 @@ import itertools
 import math
 from pprint import pprint
 
+from loguru import logger
+
 
 # pylint: disable=too-many-instance-attributes
 class Pairwise:
@@ -269,12 +271,25 @@ class Pairwise:
         :return: True when all configurations meet the ratio requirements, False otherwise
         """
         kld = self._kl_divergence()
-        for ratio in kld.values():
+        outside = []
+        for param, ratio in kld.items():
             if self.margin == 0 and ratio != self.margin:
-                return False
-            if self.margin != 0 and abs(ratio) > self.margin:
-                return False
-        return True
+                outside.append(param)
+            elif self.margin != 0 and abs(ratio) > self.margin:
+                outside.append(param)
+        if outside:
+            current_ratio = self._count_ratio()
+            details = []
+            for param in outside:
+                expected = self.parameters_ratio[self._get_kind(param)][param]
+                details.append(f"{param} {current_ratio[param]:.1%} (expected {expected:.1%})")
+            logger.debug(
+                "{} configurations, values outside the weight margin {}: {}",
+                len(self.configurations),
+                self.margin,
+                ", ".join(details),
+            )
+        return not outside
 
     def _kl_divergence(self):
         """
