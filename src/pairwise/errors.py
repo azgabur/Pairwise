@@ -1,4 +1,4 @@
-"""Pairwise"""
+"""Exceptions for pairwise tool"""
 
 
 class PairwiseException(Exception):

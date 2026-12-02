@@ -6,7 +6,8 @@ import os
 
 import yaml
 from loguru import logger
-from main import PairwiseException
+
+from pairwise.errors import PairwiseException
 
 INPUT_FORMATS = ("json", "yaml")
 OUTPUT_FORMATS = ("csv", "json", "yaml")

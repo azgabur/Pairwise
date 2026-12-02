@@ -3,7 +3,7 @@ SHELL = /bin/bash
 acceptance: pylint flake8 mypy black-check
 
 pylint:
-	pipenv run pylint ./**/*.py
+	pipenv run pylint src tests
 
 flake8:
 	pipenv run flake8 .

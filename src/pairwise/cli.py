@@ -1,4 +1,4 @@
-"""Pairwise tool for generating configurations"""
+"""Command line interface of pairwise tool"""
 
 import sys
 import time
@@ -6,9 +6,9 @@ import time
 import click
 from loguru import logger
 
-from file_formats import INPUT_FORMATS, OUTPUT_FORMATS, InvalidInputFile, write_configurations
-from pairwise import Pairwise
-from parameters_check import InvalidParameters, ParametersCheck
+from pairwise.file_formats import INPUT_FORMATS, OUTPUT_FORMATS, InvalidInputFile, write_configurations
+from pairwise.generator import Pairwise
+from pairwise.parameters_check import InvalidParameters, ParametersCheck
 
 LOG_LEVELS = ("WARNING", "INFO", "DEBUG")
 
@@ -39,7 +39,7 @@ LOG_LEVELS = ("WARNING", "INFO", "DEBUG")
 @click.option("-v", "--verbose", help="Increase log verbosity, -v for info, -vv for debug", count=True)
 # pylint: disable-next=too-many-arguments,too-many-positional-arguments
 def main(parameters, input_format, output, count, margin, verbose):
-    """Main function for pairwise tool"""
+    """Pairwise generates testing environments based on input matrix according to pairwise algorithm."""
     logger.remove()
     logger.add(sys.stderr, level=LOG_LEVELS[min(verbose, len(LOG_LEVELS) - 1)])
     check = ParametersCheck(parameters, input_format)
@@ -66,7 +66,3 @@ def main(parameters, input_format, output, count, margin, verbose):
     write_configurations(pairwise.configurations, sys.stdout, output)
     if count:
         pairwise.print_quantity(sys.stderr)
-
-
-if __name__ == "__main__":
-    main()  # pylint: disable=no-value-for-parameter

@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pairwise"
+version = "0.1.0"
+description = "Tool for generating test configurations using pairwise algorithm with weights"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [
+    { name = "Jakub Urban", email = "jaurban@redhat.com" },
+    { name = "Alex Zgabur", email = "azgabur@redhat.com" },
+]
+requires-python = ">=3.10"
+dependencies = [
+    "click",
+    "loguru",
+    "pyyaml",
+]
+
+[project.scripts]
+pairwise = "pairwise.cli:main"
+
+[project.urls]
+Repository = "https://github.com/azgabur/Pairwise"

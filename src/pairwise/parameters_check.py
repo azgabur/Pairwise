@@ -2,8 +2,8 @@
 
 from loguru import logger
 
-from file_formats import load_input
-from main import PairwiseException
+from pairwise.errors import PairwiseException
+from pairwise.file_formats import load_input
 
 ALLOWED_KEYS = ("Parameters", "Weights")
 

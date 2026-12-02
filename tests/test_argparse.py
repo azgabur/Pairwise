@@ -3,7 +3,8 @@
 import pytest
 from loguru import logger
 
-from main.main import ParametersCheck, main
+from pairwise.cli import main
+from pairwise.parameters_check import ParametersCheck
 
 
 @pytest.fixture()

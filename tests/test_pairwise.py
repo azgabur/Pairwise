@@ -2,7 +2,7 @@
 
 import pytest
 
-from main.main import main
+from pairwise.cli import main
 from tests.helpers import covered_pairs, expected_pairs, parse_configurations
 
 

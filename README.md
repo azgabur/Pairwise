@@ -3,7 +3,11 @@ Pairwise is a tool for generating configurations using pairwise algorithm with w
 ## Installation
 1. Clone this repo and change to cloned directory.
 2. Install pipenv using pip: `pip install pipenv`
-3. Install required packages: `pipenv install`
+3. Install the tool with its dependencies: `pipenv install` (add `-d` for development tools)
+
+This installs the `pairwise` package from `src/pairwise` into the virtual environment in editable mode,
+so the changes in the source code take effect without reinstalling.
+Alternatively the tool can be installed into any Python environment with `pip install .`
 
 ## Usage
 Usage of this tool is very simple. 
@@ -25,9 +29,8 @@ Parameters:
   P2: ["1", "2"]
   P3: [x, y]
 ```
-Then you can run it as `pipenv run pairwise parameters.json`
-
-You must always run it from the root directory (/path/to/repository/Pairwise).
+Then you can run it as `pipenv run pairwise parameters.json`, or as `pairwise parameters.json`
+inside `pipenv shell`. Running it as a module with `python -m pairwise` works as well.
 
 The input format is detected from the file extension (`.json`, `.yaml`, `.yml`). For other file names,
 or when reading from stdin (`-` instead of the file name), JSON is tried first with YAML as a fallback.
