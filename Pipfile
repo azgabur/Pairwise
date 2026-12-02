@@ -3,13 +3,8 @@ mypy = "*"
 flake8= "*"
 pylint = "*"
 black="*"
+pytest = "*"
 types-pyyaml = "*"
 
 [packages]
-click = "*"
-pytest = "*"
-pyyaml = "*"
-loguru = "*"
-
-[scripts]
-pairwise = "python main/main.py"
+pairwise = {file = ".", editable = true}

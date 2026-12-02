@@ -7,7 +7,7 @@ import json
 import pytest
 import yaml
 
-from main.main import main
+from pairwise.cli import main
 
 PARAMETERS = {"P1": ["a", "b"], "P2": ["1", "2"], "P3": ["x", "y"]}
 EXPECTED = [

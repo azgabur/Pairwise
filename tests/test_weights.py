@@ -4,8 +4,8 @@ import math
 
 import pytest
 
-from main.main import main
-from main.pairwise import Pairwise
+from pairwise.cli import main
+from pairwise.generator import Pairwise
 from tests.helpers import covered_pairs, expected_pairs, parse_configurations
 
 
