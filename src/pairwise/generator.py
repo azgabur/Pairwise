@@ -454,14 +454,20 @@ class Pairwise:
         :param configuration: Generated configuration
         :param param:
         :param sorted_params: List of parameters sorted by quantity
-        :return: True if 2 other params were added to configuration, False otherwise.
+        :return: True if 3 other params were added to configuration, False otherwise.
         """
-        for sorted_param in sorted_params:
-            if sorted_param != param:
-                if result := self._add_triplet(param, configuration, sorted_params):
-                    configuration[self._get_kind(sorted_param)] = sorted_param
-                    return result
-        return None
+        free = [p for p in sorted_params if p != param and not configuration.get(self._get_kind(p))]
+        for first_param in free:
+            for second_param in free:
+                if {first_param, second_param} not in self.pairs:
+                    continue
+                for third_param in free:
+                    if {first_param, third_param} in self.pairs and {second_param, third_param} in self.pairs:
+                        configuration[self._get_kind(first_param)] = first_param
+                        configuration[self._get_kind(second_param)] = second_param
+                        configuration[self._get_kind(third_param)] = third_param
+                        return True
+        return False
 
     def _param_in_pair(self, sorted_params, pairs, position):
         """
