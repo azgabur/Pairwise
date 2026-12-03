@@ -132,3 +132,5 @@ cython_debug/
 
 # Pipenv
 Pipfile.lock
+# Output of make perf
+perf/results/
