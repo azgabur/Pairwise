@@ -45,15 +45,19 @@ def main(parameters, input_format, output, count, margin, verbose):
     check = ParametersCheck(parameters, input_format)
     try:
         check.check_parameters()
+        pairwise = Pairwise(
+            {"Parameters": check.parameters, "Weights": check.weights, "ExcludedPairs": check.excluded_pairs}, margin
+        )
     except (InvalidInputFile, InvalidParameters) as error:
         logger.error("{}", error)
         sys.exit(1)
-    pairwise = Pairwise({"Parameters": check.parameters, "Weights": check.weights}, margin)
     logger.info(
-        "Generating configurations for {} parameter kinds with {} values, {} pairs to cover, weight margin {}",
+        "Generating configurations for {} parameter kinds with {} values, {} pairs to cover,"
+        " {} excluded pairs, weight margin {}",
         len(check.parameters),
         sum(len(values) for values in check.parameters.values()),
         len(pairwise.pairs),
+        len(pairwise.excluded_pairs),
         pairwise.margin,
     )
     start = time.perf_counter()

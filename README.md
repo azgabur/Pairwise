@@ -81,6 +81,25 @@ You can also set weights for each parameter. e.g.
 Weight represents the ratio in which you want to parameters appear in generated configuratations.
 Default weight for each parameter is 1.
 
+Some combinations of values may be impossible or undesired, e.g. a platform that does not support an architecture.
+Such pairs of values can be listed under `ExcludedPairs`:
+```yaml
+Parameters:
+  P1: [a, b]
+  P2: ["1", "2"]
+  P3: [x, y]
+ExcludedPairs:
+  - [a, x]
+  - ["2", y]
+```
+No generated configuration contains an excluded pair, and the excluded pairs are not required to be covered.
+Both values of a pair must exist and belong to two different kinds, the order of the values does not matter.
+The excluded pairs may make some other pairs impossible to cover as well, e.g. excluding `[a, x]` and `[1, y]`
+leaves no value of `P3` for a configuration with `a` and `1`. Such pairs are reported by a warning and excluded too.
+A value that cannot appear in any configuration at all is rejected as an error.
+Note that weights may not be achievable when the excluded pairs leave too few configurations for some value,
+in such case the generation ends with a warning, the same way as for any unachievable weights.
+
 Additionally, you can use some of the available options:
 * `-i, --input-format {json,yaml}` format of the parameters file (default: detected from the file extension)
 * `-o, --output {csv,json,yaml}` format of the generated configurations printed to stdout (default: csv)

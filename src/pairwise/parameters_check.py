@@ -5,7 +5,7 @@ from loguru import logger
 from pairwise.errors import PairwiseException
 from pairwise.file_formats import load_input
 
-ALLOWED_KEYS = ("Parameters", "Weights")
+ALLOWED_KEYS = ("Parameters", "Weights", "ExcludedPairs")
 
 
 class ParametersCheck:
@@ -14,6 +14,7 @@ class ParametersCheck:
     def __init__(self, input_file, input_format=None):
         self.weights = None
         self.parameters = None
+        self.excluded_pairs = None
         self.file = None
         self.input_file = input_file
         self.input_format = input_format
@@ -29,6 +30,7 @@ class ParametersCheck:
         self._check_negative_weight()
         self._check_single_value_kind()
         self._check_default_weight()
+        self._check_excluded_pairs()
 
     def try_load(self):
         """Try to load input file in JSON or YAML format"""
@@ -39,12 +41,15 @@ class ParametersCheck:
         Checks that the loaded file has the expected structure:
             Parameters: mapping of kind name (string) to a list of values (strings), mandatory
             Weights: mapping of value (string) to weight (number), optional, may be empty
+            ExcludedPairs: list of pairs of values (strings), optional, may be empty
         """
         self._check_top_level()
         self.parameters = self.file["Parameters"]
         self.weights = self.file.get("Weights") or {}
+        self.excluded_pairs = self.file.get("ExcludedPairs") or []
         self._check_parameters_structure()
         self._check_weights_structure()
+        self._check_excluded_pairs_structure()
 
     def _check_top_level(self):
         """Checks that the file is a mapping with mandatory 'Parameters' and no unknown keys"""
@@ -81,6 +86,14 @@ class ParametersCheck:
                 raise InvalidStructure(f"Weight key {param!r} must be a string.")
             if isinstance(weight, bool) or not isinstance(weight, (int, float)):
                 raise InvalidWeight(f"Weight for parameter '{param}' is not a number.")
+
+    def _check_excluded_pairs_structure(self):
+        """Checks that 'ExcludedPairs' is a list of pairs of string values"""
+        if not isinstance(self.excluded_pairs, list):
+            raise InvalidStructure("'ExcludedPairs' must be a list of pairs of parameter values.")
+        for pair in self.excluded_pairs:
+            if not isinstance(pair, list) or len(pair) != 2 or not all(isinstance(value, str) for value in pair):
+                raise InvalidExcludedPair(f"Excluded pair {pair!r} must be a list of exactly two string values.")
 
     def _check_kind_count(self):
         """Checks if there are at least two parameter kinds, otherwise no pairs can be formed"""
@@ -140,6 +153,23 @@ class ParametersCheck:
             if weight == 1:
                 logger.info("Weight 1 for parameter '{}' has no effect, it is the default weight", param)
 
+    def _check_excluded_pairs(self):
+        """Checks that excluded pairs consist of existing values of two different kinds, reports duplicates"""
+        kinds = {value: kind for kind, values in self.parameters.items() for value in values}
+        seen = set()
+        for pair in self.excluded_pairs:
+            for value in pair:
+                if value not in kinds:
+                    raise InvalidExcludedPair(f"Parameter '{value}' of excluded pair {pair} doesn't exists.")
+            if kinds[pair[0]] == kinds[pair[1]]:
+                raise InvalidExcludedPair(
+                    f"Excluded pair {pair} consists of values of the same kind {kinds[pair[0]]},"
+                    f" such values never appear together."
+                )
+            if frozenset(pair) in seen:
+                logger.info("Excluded pair {} is listed more than once", pair)
+            seen.add(frozenset(pair))
+
 
 class InvalidParameters(PairwiseException):
     """Base exception class for parameters file with invalid content"""
@@ -163,3 +193,11 @@ class InvalidStructure(InvalidParameters):
 
 class InvalidWeight(InvalidParameters):
     """Exception class for invalid parameter weight"""
+
+
+class InvalidExcludedPair(InvalidParameters):
+    """Exception class for invalid excluded pair"""
+
+
+class UnusableValue(InvalidParameters):
+    """Exception class for value that cannot appear in any configuration due to excluded pairs"""
