@@ -6,6 +6,8 @@ from pprint import pprint
 
 from loguru import logger
 
+from pairwise.parameters_check import UnusableValue
+
 
 # pylint: disable=too-many-instance-attributes
 class Pairwise:
@@ -16,9 +18,11 @@ class Pairwise:
         self.finished_parameters = set()
         self.parameters = parameters["Parameters"]
         self.weights = parameters.get("Weights", {})
+        self.excluded_pairs = {frozenset(pair) for pair in parameters.get("ExcludedPairs") or []}
         self.only_pairwise = [k for k, v in self.weights.items() if v == 0]
         self.parameters_ratio = self._create_ratio()
         self.pairs = self._generate_pairs()
+        self.uncoverable_pairs = self._remove_uncoverable_pairs()
         self.margin = margin if margin is not None else 0.05
 
     def _create_ratio(self):
@@ -41,7 +45,7 @@ class Pairwise:
 
     def _generate_pairs(self):
         """
-        :return: All possible pairs from given parameters
+        :return: All possible pairs from given parameters, except the excluded pairs
         """
         pairs = []
         parameter_pairs = list(itertools.combinations(self.parameters, 2))
@@ -49,9 +53,83 @@ class Pairwise:
         for param1, param2 in parameter_pairs:
             for value1 in self.parameters[param1]:
                 for value2 in self.parameters[param2]:
-                    pairs.append({value1, value2})
+                    if frozenset((value1, value2)) not in self.excluded_pairs:
+                        pairs.append({value1, value2})
 
         return pairs
+
+    def _remove_uncoverable_pairs(self):
+        """
+        Remove pairs that no configuration without an excluded pair can contain. Such pairs are implied by
+        the excluded pairs, e.g. excluding (a, x) and (1, y) for kind with values x, y makes (a, 1) uncoverable.
+        :return: List of removed pairs
+        :raises UnusableValue: When some value cannot appear in any configuration
+        """
+        if not self.excluded_pairs:
+            return []
+        uncoverable = [pair for pair in self.pairs if self._complete_configuration(pair) is None]
+        if uncoverable:
+            self.pairs = [pair for pair in self.pairs if pair not in uncoverable]
+            logger.warning(
+                "Pairs {} cannot be covered without an excluded pair, they are excluded as well",
+                [sorted(pair) for pair in uncoverable],
+            )
+        usable = set().union(*self.pairs)
+        unusable = [value for values in self.parameters.values() for value in values if value not in usable]
+        if unusable:
+            raise UnusableValue(
+                f"Values {unusable} cannot appear in any configuration without an excluded pair."
+                f"\nPlease remove them or some of their excluded pairs."
+            )
+        return uncoverable
+
+    def _is_compatible(self, value, configuration):
+        """
+        :param value: Value to be added to the configuration
+        :param configuration: Generated configuration, possibly incomplete
+        :return: True if value forms no excluded pair with any value already in the configuration
+        """
+        return all(frozenset((value, other)) not in self.excluded_pairs for other in configuration.values() if other)
+
+    def _complete_configuration(self, values):
+        """
+        Find configuration without excluded pairs that contains given values. The free kinds are filled by
+        depth first search, values forming more uncovered pairs with the configuration are tried first.
+        :param values: Values that must be in the configuration, from distinct kinds
+        :return: Complete configuration, None if there is none
+        """
+        configuration = dict.fromkeys(self.parameters)
+        for value in values:
+            configuration[self._get_kind(value)] = value
+        free = [kind for kind, value in configuration.items() if value is None]
+
+        def fill(index):
+            if index == len(free):
+                return True
+            candidates = [value for value in self.parameters[free[index]] if self._is_compatible(value, configuration)]
+            candidates.sort(key=lambda x: -sum({x, value} in self.pairs for value in configuration.values() if value))
+            for candidate in candidates:
+                configuration[free[index]] = candidate
+                if fill(index + 1):
+                    return True
+            configuration[free[index]] = None
+            return False
+
+        return configuration if fill(0) else None
+
+    def _resolve_dead_end(self, main_param):
+        """
+        Create configuration when the greedy steps reach a kind with no value compatible with the rest of
+        the configuration. Its first uncovered pair with the main parameter is completed instead, and since
+        uncoverable pairs were removed, such configuration always exists.
+        :param main_param: Parameter from which configuration was created
+        :return: Complete configuration
+        """
+        logger.debug("No compatible value left for configuration with {}, completing it by search", main_param)
+        for pair in self.pairs:
+            if main_param in pair:
+                return self._complete_configuration(pair)
+        return self._complete_configuration([main_param])
 
     def generate_configurations(self):
         """Generate all pairwise configurations for given parameters"""
@@ -103,6 +181,7 @@ class Pairwise:
             param = self._next_quantity_param()
         main_param = param
         position = self._get_kind(param)
+        pairs_before = self.pairs
         while is_not_complete:
             self._update_pairs(configuration)
             configuration[position] = param
@@ -115,10 +194,14 @@ class Pairwise:
                 continue
 
             for sorted_param in sorted_params:
-                if sorted_param != param:
-                    if not configuration.get(self._get_kind(sorted_param)) and {param, sorted_param} in self.pairs:
-                        configuration[self._get_kind(sorted_param)] = sorted_param
-                        break
+                if (
+                    sorted_param != param
+                    and not configuration.get(self._get_kind(sorted_param))
+                    and {param, sorted_param} in self.pairs
+                    and self._is_compatible(sorted_param, configuration)
+                ):
+                    configuration[self._get_kind(sorted_param)] = sorted_param
+                    break
 
             self._update_pairs(configuration)
             for k, v in configuration.items():
@@ -126,10 +209,16 @@ class Pairwise:
                     position = k
                     break
 
-            param = self._param_in_pair(sorted_params, self.pairs, position)
+            param = self._param_in_pair(sorted_params, self.pairs, position, configuration)
             if param is None:
-                param = self._param_not_in_pair(position, sorted_params)
+                param = self._param_not_in_pair(position, sorted_params, configuration)
             is_not_complete = None in configuration.values()
+            if is_not_complete and param is None:
+                # Pairs of the abandoned configuration are not covered, restore them
+                self.pairs = pairs_before
+                configuration = self._resolve_dead_end(main_param)
+                self._update_pairs(configuration)
+                break
 
         return self._add_configuration(configuration, main_param)
 
@@ -153,15 +242,15 @@ class Pairwise:
                     return False
         return True
 
-    def _param_not_in_pair(self, position, sorted_params):
+    def _param_not_in_pair(self, position, sorted_params, configuration):
         """
         Add parameter that is not in any untested pair to configuration
         :param position: Position of given parameter
         :param sorted_params: List of parameters sorted by parameter quantity
-        :return: Parameter to be added to generated configuration
+        :param configuration: Generated configuration, the parameter must be compatible with it
+        :return: Parameter to be added to generated configuration, None if no parameter is compatible
         """
         quantity = {}
-        param = None
         if position in self.finished_parameters:
             for conf in self.configurations:
                 if quantity.get(conf[position]):
@@ -171,19 +260,14 @@ class Pairwise:
             for key in quantity:
                 quantity[key] /= self.weights.get(key) if self.weights.get(key) else 1
             sorted_quantity = sorted(quantity, key=quantity.get)
-            for sorted_param in sorted_quantity:
-                if sorted_param in self.only_pairwise and self._check_finished_param(sorted_param):
-                    continue
-                param = sorted_param
-                break
         else:
-            for sorted_param in sorted_params:
-                if self._get_kind(sorted_param) == position:
-                    if sorted_param in self.only_pairwise and self._check_finished_param(sorted_param):
-                        continue
-                    param = sorted_param
-                    break
-        return param
+            sorted_quantity = [param for param in sorted_params if self._get_kind(param) == position]
+        for sorted_param in sorted_quantity:
+            if sorted_param in self.only_pairwise and self._check_finished_param(sorted_param):
+                continue
+            if self._is_compatible(sorted_param, configuration):
+                return sorted_param
+        return None
 
     def _update_pairs(self, configuration):
         """
@@ -441,7 +525,12 @@ class Pairwise:
             second_param,
             param,
         } in self.pairs:
-            if not configuration.get(self._get_kind(second_param)):
+            if (
+                not configuration.get(self._get_kind(second_param))
+                and self._is_compatible(sorted_param, configuration)
+                and self._is_compatible(second_param, configuration)
+                and frozenset((sorted_param, second_param)) not in self.excluded_pairs
+            ):
                 configuration[self._get_kind(sorted_param)] = sorted_param
                 configuration[self._get_kind(second_param)] = second_param
                 return True
@@ -456,7 +545,11 @@ class Pairwise:
         :param sorted_params: List of parameters sorted by quantity
         :return: True if 3 other params were added to configuration, False otherwise.
         """
-        free = [p for p in sorted_params if p != param and not configuration.get(self._get_kind(p))]
+        free = [
+            p
+            for p in sorted_params
+            if p != param and not configuration.get(self._get_kind(p)) and self._is_compatible(p, configuration)
+        ]
         for first_param in free:
             for second_param in free:
                 if {first_param, second_param} not in self.pairs:
@@ -469,17 +562,18 @@ class Pairwise:
                         return True
         return False
 
-    def _param_in_pair(self, sorted_params, pairs, position):
+    def _param_in_pair(self, sorted_params, pairs, position, configuration):
         """
          A being the main parameter this function returns parameter B based
          on logic that (A,B) pair is in remaining pairs
         :param sorted_params: List of parameters sorted by quantity
         :param pairs: List of uncovered pairs
         :param position: Position at which the parameter should be
+        :param configuration: Generated configuration, the parameter must be compatible with it
         :return: Parameter, if any parameter meets the requirements, None otherwise
         """
         for sorted_param in sorted_params:
-            if self._get_kind(sorted_param) == position:
+            if self._get_kind(sorted_param) == position and self._is_compatible(sorted_param, configuration):
                 for unused_pair in pairs:
                     if sorted_param in unused_pair:
                         return sorted_param
@@ -497,6 +591,9 @@ class Pairwise:
                 continue
             position = self._get_kind(param)
             tmp_conf = configuration.copy()
+            tmp_conf[position] = None
+            if not self._is_compatible(param, tmp_conf):
+                continue
             tmp_conf[position] = param
             if tmp_conf not in self.configurations:
                 return tmp_conf
@@ -534,7 +631,7 @@ class Pairwise:
             conf_dict = {}
             for param in conf:
                 conf_dict[self._get_kind(param)] = param
-            can_add = True
+            can_add = all(frozenset(pair) not in self.excluded_pairs for pair in itertools.combinations(conf, 2))
             for param in self.only_pairwise:
                 if self._check_finished_param(param) and param in conf:
                     can_add = False
