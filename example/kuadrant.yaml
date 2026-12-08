@@ -1,8 +1,8 @@
 Parameters:
   OCP:
     - "rosa"
-    - "osd"
-    - "gcp"
+    - "osd-aws"
+    - "osd-gcp"
     - "aro"
     - "4.19"
     - "4.20"
@@ -13,19 +13,15 @@ Parameters:
     - arm64
   istioProvider:
     - ossm3
-    - ocp
+    - built-in
   dnsProvider:
     - dns-aws
     - dns-gcp
     - dns-azure
     - dns-coredns
-  redisDb:
-    - redis
-    - valkey
-    - dragonfly
 
 ExcludedPairs:
   - [ "rosa", "arm64" ]
-  - [ "osd", "arm64" ]
-  - [ "gcp", "arm64" ]
+  - [ "osd-aws", "arm64" ]
+  - [ "osd-gcp", "arm64" ]
   - [ "aro", "arm64" ]
